@@ -1,0 +1,289 @@
+﻿@page "/testpage"
+@rendermode InteractiveServer
+@using Blazor.Models
+@using Havit.Blazor.Components.Web;
+@using System.ComponentModel
+@using System.Linq.Expressions
+
+<h3>TestPage</h3>
+
+<!-- Blazor Havit-->
+<div class="mt-4">
+<h5>Blazor Havit AutoSuggest</h5>
+    <HxAutosuggest 
+            Placeholder="Type to search countries..."
+            @bind-Value="@selectedCountryHavit"
+            DataProvider="GetCountriesAsync"
+            TextSelector="@(c => c.Country)"
+            MinimumLength="0"
+    />
+
+    <p class="mt-2">You selected: <b>@selectedCountryHavit?.Country</b></p>
+</div>
+
+
+<!-- Native Blazor implementation -->
+<div class="mt-4">
+    <h5>Native Blazor Autocomplete</h5>
+
+    <input type="text" class="form-control w-50"
+           placeholder="Start typing..."
+           value="@searchTerm"
+           @oninput="OnInput" />
+
+    @if (showResults && !string.IsNullOrWhiteSpace(searchTerm))
+    {
+        <ul class="list-group w-50">
+            @if (filteredCountries != null)
+            {
+                @foreach (var item in filteredCountries)
+                {
+                    <li class="list-group-item list-group-item-action"
+                        @onclick="@(() => SelectItem(item))">@item.Country</li>
+                }
+            }
+            else
+            {
+                <li class="list-group-item">Loading...</li>
+            }
+        </ul>
+    }
+
+    <p class="mt-2">You selected: <b>@selectedCountryNative?.Country</b></p>
+</div>
+
+
+<button class="btn btn-primary" @onclick="CheckValues">Check values...</button>
+
+<!--Havit Grid-->
+<div class="mt-4">
+    <h5>Havit Grid Example (Sortable)</h5>
+
+    <HxGrid TItem="CountryInfo" DataProvider="GetCountryGridData" PageSize="5" Responsive="true">
+        <Columns>
+            <HxGridColumn HeaderText="Country" ItemTextSelector="c => c.Country" SortKeySelector="c => c.Country" IsDefaultSortColumn="true" />
+            <HxGridColumn HeaderText="Continent" ItemTextSelector="c => c.Continent" SortKeySelector="c => c.Continent" />
+            <HxGridColumn HeaderText="Population (In Millions)" ItemTextSelector="@(c => c.PopulationInMillions.ToString())" SortKeySelector="c => c.PopulationInMillions" />
+            <HxGridColumn HeaderText="Action">
+                <ItemTemplate Context="country">
+                    <button class="btn btn-sm btn-outline-primary" @onclick="() => ShowDetailsModal(country)">
+                        View Details
+                    </button>
+                </ItemTemplate>
+        </HxGridColumn>
+        </Columns>
+    </HxGrid>
+</div>
+
+<HxModal @ref="detailsModal" Title="Country Details">
+    <BodyTemplate>
+        @if (selectedCountryGrid != null)
+        {
+            <p>
+                <b>@selectedCountryGrid.Country</b> is in <b>@selectedCountryGrid.Continent</b>
+                and has a population of about <b>@selectedCountryGrid.PopulationInMillions million</b>.
+            </p>
+        }
+    </BodyTemplate>
+    <FooterTemplate>
+        <HxButton Text="Close" OnClick="CloseDetailsModal" Color="ThemeColor.Primary" />
+    </FooterTemplate>
+</HxModal>
+
+
+<!-- Native grid-->
+<h3>Custom Country Table with Sorting & Expandable Rows</h3>
+
+<table class="table table-bordered table-hover">
+    <thead>
+        <tr>
+            <th @onclick="() => SortBy(nameof(CountryInfo.Country))" style="cursor:pointer">
+                Country
+                @if (sortColumn == nameof(CountryInfo.Country))
+                {
+                    <i class="bi @(sortAsc ? "bi-caret-up-fill" : "bi-caret-down-fill")"></i>
+                }
+            </th>
+            <th @onclick="() => SortBy(nameof(CountryInfo.Continent))" style="cursor:pointer">
+                Continent
+                @if (sortColumn == nameof(CountryInfo.Continent))
+                {
+                    <i class="bi @(sortAsc ? "bi-caret-up-fill" : "bi-caret-down-fill")"></i>
+                }
+            </th>
+            <th @onclick="() => SortBy(nameof(CountryInfo.PopulationInMillions))" style="cursor:pointer">
+                Population (M)
+                @if (sortColumn == nameof(CountryInfo.PopulationInMillions))
+                {
+                    <i class="bi @(sortAsc ? "bi-caret-up-fill" : "bi-caret-down-fill")"></i>
+                }
+            </th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var country in SortedCountries)
+        {
+            <tr>
+                <td>
+                    <button class="btn btn-sm btn-outline-secondary me-2" @onclick="() => ToggleExpanded(country)">
+                        <i class="bi @(expandedCountry == country ? "bi-caret-down-fill" : "bi-caret-right-fill")"></i>
+                    </button>
+                    @country.Country
+                </td>
+                <td>@country.Continent</td>
+                <td>@country.PopulationInMillions</td>
+            </tr>
+            @if (expandedCountry == country)
+            {
+                <tr class="table-active">
+                    <td colspan="3">
+                        <div class="p-2 bg-light border rounded">
+                            <b>@country.Country</b> is in <b>@country.Continent</b> and has a population of <b>@country.PopulationInMillions million</b>.<br />
+                            More info goes here.
+                        </div>
+                    </td>
+                </tr>
+            }
+        }
+    </tbody>
+</table>
+
+
+
+
+@code {
+
+    // Small helper method to get a list of countries.
+    private List<CountryInfo> countries = CountryInfo.GetCountries();
+
+    //---------------------------------------------------- HAVIT Autosuggest
+    private CountryInfo? selectedCountryHavit = null;
+
+    public async Task<AutosuggestDataProviderResult<CountryInfo>> GetCountriesAsync(AutosuggestDataProviderRequest request)
+    {
+        await Task.Delay(300); // simulate async or waiting for result.
+        string input = request.UserInput;
+        List<CountryInfo> result = countries
+                .Where(c => c.Country.StartsWith(input ?? "", StringComparison.OrdinalIgnoreCase))
+                .Take(5)
+                .ToList();
+
+
+        return new AutosuggestDataProviderResult<CountryInfo>
+        {
+            Data = result
+        };
+    }
+
+    //--------------------------------------------------  Native Blazor
+    private CountryInfo? selectedCountryNative = null;
+    private string searchTerm = "";
+    private bool showResults = false;
+    private IEnumerable<CountryInfo>? filteredCountries;
+
+    private async Task<IEnumerable<CountryInfo>> FilterCountries(string searchTerm)
+    {
+        await Task.Delay(300);
+        return countries
+            .Where(c => c.Country.Contains(searchTerm ?? "", StringComparison.OrdinalIgnoreCase))
+            .Take(5);
+    }
+
+    private void SelectItem(CountryInfo selectedItem)
+    {
+        selectedCountryNative = selectedItem;
+        searchTerm = selectedItem.Country;
+        showResults = false;
+    }
+
+    private async void OnInput(ChangeEventArgs e)
+    {
+        searchTerm = e.Value?.ToString() ?? "";
+        showResults = !string.IsNullOrWhiteSpace(searchTerm);
+
+        if (showResults)
+        {
+            filteredCountries = null;
+            filteredCountries = await FilterCountries(searchTerm);
+            StateHasChanged();
+        }
+        else
+        {
+            filteredCountries = null;
+        }
+    }
+
+    // -------------------------- HAVIT Grid --------------------------
+    private Task<GridDataProviderResult<CountryInfo>> GetCountryGridData(GridDataProviderRequest<CountryInfo> request)
+    {
+        return Task.FromResult(request.ApplyTo(countries));
+    }
+
+    private void CheckValues()
+    {
+        CountryInfo? x  = selectedCountryHavit;
+        CountryInfo? y = selectedCountryNative;
+        return;
+    }
+
+
+    private CountryInfo? selectedCountryGrid;
+    private bool isModalVisible = false;
+    private HxModal? detailsModal;
+
+    private async void ShowDetailsModal(CountryInfo country)
+    {
+        selectedCountryGrid = country;
+        if (detailsModal != null)
+        {
+            await detailsModal.ShowAsync();
+        }
+    }
+
+    private async Task CloseDetailsModal()
+    {
+        if (detailsModal != null)
+        {
+            await detailsModal.HideAsync();
+        }
+        selectedCountryGrid = null;
+    }
+
+    // -------------------------- Native Grid --------------------------
+    private CountryInfo? expandedCountry;
+
+    private string sortColumn = nameof(CountryInfo.Country);
+    private bool sortAsc = true;
+
+    private IEnumerable<CountryInfo> SortedCountries
+    {
+        get
+        {
+            return sortColumn switch
+            {
+                nameof(CountryInfo.Country) => sortAsc ? countries.OrderBy(c => c.Country) : countries.OrderByDescending(c => c.Country),
+                nameof(CountryInfo.Continent) => sortAsc ? countries.OrderBy(c => c.Continent) : countries.OrderByDescending(c => c.Continent),
+                nameof(CountryInfo.PopulationInMillions) => sortAsc ? countries.OrderBy(c => c.PopulationInMillions) : countries.OrderByDescending(c => c.PopulationInMillions),
+                _ => countries
+            };
+        }
+    }
+
+    private void ToggleExpanded(CountryInfo country)
+    {
+        expandedCountry = expandedCountry == country ? null : country;
+    }
+
+    private void SortBy(string column)
+    {
+        if (sortColumn == column)
+        {
+            sortAsc = !sortAsc; // toggle
+        }
+        else
+        {
+            sortColumn = column;
+            sortAsc = true;
+        }
+    }
+}

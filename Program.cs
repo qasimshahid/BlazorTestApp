@@ -21,6 +21,17 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// Redirect root ("/") to "/testpage"
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path == "/" || string.IsNullOrEmpty(context.Request.Path.Value))
+    {
+        context.Response.Redirect("/testpage");
+        return;
+    }
+    await next();
+});
+
 app.UseStaticFiles();
 app.UseAntiforgery();
 
